@@ -161,8 +161,17 @@ export function MadridChatWidget() {
     if (!offlineDb) return;
     try {
       const [allErrors, learnedCards] = await Promise.all([
-        offlineDb.errors.orderBy("created_at").reverse().toArray(),
-        offlineDb.cards.where("reps").above(0).limit(80).toArray(),
+        offlineDb.errors
+          .orderBy("created_at")
+          .reverse()
+          .toArray()
+          .catch(() => [] as ErrorRecord[]),
+        offlineDb.cards
+          .where("state")
+          .above(0)
+          .limit(80)
+          .toArray()
+          .catch(() => []),
       ]);
       setErrors(allErrors);
 

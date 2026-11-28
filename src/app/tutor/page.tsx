@@ -87,9 +87,18 @@ export default function TutorPage() {
     }
 
     const [allErrors, initialLessons, learnedCards] = await Promise.all([
-      offlineDb.errors.orderBy("created_at").reverse().toArray(),
-      offlineDb.lessons.toArray(),
-      offlineDb.cards.where("reps").above(0).limit(80).toArray(),
+      offlineDb.errors
+        .orderBy("created_at")
+        .reverse()
+        .toArray()
+        .catch(() => [] as ErrorRecord[]),
+      offlineDb.lessons.toArray().catch(() => [] as LessonRecord[]),
+      offlineDb.cards
+        .where("state")
+        .above(0)
+        .limit(80)
+        .toArray()
+        .catch(() => []),
     ]);
 
     let allLessons = initialLessons;

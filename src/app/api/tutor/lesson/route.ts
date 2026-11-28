@@ -10,7 +10,11 @@ import { callGeminiFlashJson } from "@/lib/ai/gemini";
 import { parseAiLessonPayloadJson } from "@/lib/ai/json-parser";
 import { LessonRecord } from "@/types/database";
 
-const LESSON_CACHE_DIR = path.join(process.cwd(), "data", "lesson-cache");
+export const maxDuration = 30;
+
+const LESSON_CACHE_DIR = process.env.VERCEL
+  ? path.join("/tmp", "espanol-fast-lesson-cache")
+  : path.join(process.cwd(), "data", "lesson-cache");
 
 export async function POST(req: NextRequest) {
   try {
@@ -142,12 +146,16 @@ Requirements:
         score: null,
       };
 
-      await fs.mkdir(LESSON_CACHE_DIR, { recursive: true });
-      await fs.writeFile(
-        cacheFilePath,
-        JSON.stringify(lesson, null, 2),
-        "utf-8"
-      );
+      try {
+        await fs.mkdir(LESSON_CACHE_DIR, { recursive: true });
+        await fs.writeFile(
+          cacheFilePath,
+          JSON.stringify(lesson, null, 2),
+          "utf-8"
+        );
+      } catch {
+        // Ignore read-only filesystem errors on serverless hosts
+      }
 
       return NextResponse.json({
         lesson,
