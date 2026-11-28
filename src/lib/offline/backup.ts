@@ -489,7 +489,26 @@ export async function syncProgressFromCloudFast(): Promise<boolean> {
     };
 
     if (Array.isArray(p.lessons) && p.lessons.length > 0) {
-      await safePut(() => offlineDb!.lessons.bulkPut(p.lessons!), "lessons");
+      await safePut(async () => {
+        const localLessons = await offlineDb!.lessons.bulkGet(
+          p.lessons!.map((l) => l.id)
+        );
+        const mergedLessons: LessonRecord[] = p.lessons!.map((remote, idx) => {
+          const local = localLessons[idx];
+          if (!local) return remote;
+          const completed_at = local.completed_at || remote.completed_at || null;
+          const score =
+            typeof local.score === "number" && typeof remote.score === "number"
+              ? Math.max(local.score, remote.score)
+              : (local.score ?? remote.score ?? null);
+          return {
+            ...remote,
+            completed_at,
+            score,
+          };
+        });
+        await offlineDb!.lessons.bulkPut(mergedLessons);
+      }, "lessons");
       changed = true;
     }
     if (Array.isArray(p.errors) && p.errors.length > 0) {
@@ -554,13 +573,15 @@ export async function pushProgressToCloudFast(): Promise<void> {
 
     const minedNotes = allNotes.filter((n) => n.source !== "deck");
     const reviewedCards = allCards.filter((c) => c.reps > 0 || c.state !== 0);
+    // Only push completed lessons so an uncompleted preview on another device never overwrites a finished lesson
+    const completedLessons = lessons.filter((l) => Boolean(l.completed_at));
 
     const partialTables: Partial<FullBackupPayload["tables"]> = {
       notes: minedNotes,
       cards: reviewedCards,
       sessions,
       settings,
-      lessons,
+      lessons: completedLessons,
       errors,
       pron_attempts,
       texts,
