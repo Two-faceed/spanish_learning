@@ -76,8 +76,12 @@ Return ONLY valid JSON with:
         examples: parsed.examples.slice(0, 3),
       };
 
+    try {
       await fs.mkdir(MNEMONIC_CACHE_DIR, { recursive: true });
       await fs.writeFile(cachePath, JSON.stringify(result, null, 2), "utf-8");
+    } catch {
+      // Ignore read-only filesystem errors on serverless hosts
+    }
 
       return NextResponse.json({ ...result, cached: false });
     } catch {

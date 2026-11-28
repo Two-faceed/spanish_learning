@@ -367,8 +367,12 @@ export async function POST(req: NextRequest) {
     const ext = contentType === "audio/wav" ? "wav" : "mp3";
     const targetCachePath = ext === "wav" ? localWavPath : localMp3Path;
     try {
-      fs.mkdirSync(cacheDir, { recursive: true });
-      fs.writeFileSync(targetCachePath, audioBuffer);
+      try {
+        fs.mkdirSync(cacheDir, { recursive: true });
+        fs.writeFileSync(targetCachePath, audioBuffer);
+      } catch {
+        // Ignore read-only filesystem errors on serverless hosts
+      }
     } catch {
       // Ignore read-only filesystem errors on serverless deployments
     }

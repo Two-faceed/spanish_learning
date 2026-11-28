@@ -427,7 +427,7 @@ export function WordSelectionPopup() {
             lemma: withoutArticle || lower,
             pos: "word",
             gender: null,
-            meaning: "Tap es-ES to hear Madrid pronunciation",
+            meaning: "Translation unavailable right now — tap speaker to hear audio",
             sourceBadge: "dictionary",
           });
         }
@@ -826,8 +826,8 @@ export function WordSelectionPopup() {
             )}
           </div>
 
-          {/* English Phonetic Pronunciation Guide of the Spanish word (Madrid es-ES) */}
-          {phonetics && (
+          {/* English Phonetic Pronunciation Guide (only for words & short phrases) */}
+          {phonetics && spanishTargetWord.length <= 60 && (
             <div className="mt-0.5 text-xs font-mono font-bold text-[#FF4F17] tracking-wide">
               [{phonetics}]
             </div>

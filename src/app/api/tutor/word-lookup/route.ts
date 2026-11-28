@@ -11,7 +11,9 @@ import {
 
 export const maxDuration = 30;
 
-const WORD_CACHE_DIR = path.join(process.cwd(), "data", "word-cache");
+const WORD_CACHE_DIR = process.env.VERCEL
+  ? path.join("/tmp", "espanol-fast-word-cache")
+  : path.join(process.cwd(), "data", "word-cache");
 
 function slugifyWord(word: string): string {
   return word
@@ -127,8 +129,12 @@ Return ONLY valid JSON with this exact shape:
       sourceBadge: "ai",
     };
 
-    await fs.mkdir(WORD_CACHE_DIR, { recursive: true });
-    await fs.writeFile(cachePath, JSON.stringify(entry, null, 2), "utf-8");
+    try {
+      await fs.mkdir(WORD_CACHE_DIR, { recursive: true });
+      await fs.writeFile(cachePath, JSON.stringify(entry, null, 2), "utf-8");
+    } catch {
+      // Ignore disk cache write errors on read-only serverless filesystems
+    }
 
     return NextResponse.json({
       ...entry,
