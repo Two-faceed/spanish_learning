@@ -1,5 +1,56 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-  <rect width="128" height="128" rx="28" fill="#AA151B"/>
-  <rect y="32" width="128" height="64" fill="#F1BF00"/>
-  <text x="64" y="78" font-family="system-ui, sans-serif" font-size="44" font-weight="800" text-anchor="middle" fill="#AA151B">ES</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <clipPath id="squircle">
+      <rect x="16" y="16" width="480" height="480" rx="112" ry="112"/>
+    </clipPath>
+    <linearGradient id="redTop" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#D91627"/>
+      <stop offset="100%" stop-color="#AA151B"/>
+    </linearGradient>
+    <linearGradient id="goldMid" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFD000"/>
+      <stop offset="100%" stop-color="#F1BF00"/>
+    </linearGradient>
+    <linearGradient id="redBot" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#B8141E"/>
+      <stop offset="100%" stop-color="#8F0E15"/>
+    </linearGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.24"/>
+      <stop offset="45%" stop-color="#FFFFFF" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.10"/>
+    </linearGradient>
+  </defs>
+
+  <g clip-path="url(#squircle)">
+    <rect x="16" y="16" width="480" height="120" fill="url(#redTop)"/>
+    <rect x="16" y="136" width="480" height="240" fill="url(#goldMid)"/>
+    <rect x="16" y="376" width="480" height="120" fill="url(#redBot)"/>
+
+    <g transform="translate(178, 256)">
+      <path d="M-34,-64 C-34,-86 -16,-98 0,-98 C16,-98 34,-86 34,-64 L26,-48 L-26,-48 Z" fill="#C60B1E" stroke="#7A3B00" stroke-width="5"/>
+      <rect x="-28" y="-54" width="56" height="12" rx="4" fill="#F6C90E" stroke="#7A3B00" stroke-width="4"/>
+      <circle cx="0" cy="-102" r="7" fill="#F6C90E" stroke="#7A3B00" stroke-width="3.5"/>
+
+      <rect x="-64" y="-36" width="14" height="96" rx="4" fill="#F5F5F5" stroke="#7A3B00" stroke-width="4"/>
+      <rect x="50" y="-36" width="14" height="96" rx="4" fill="#F5F5F5" stroke="#7A3B00" stroke-width="4"/>
+      <path d="M-70,6 L-44,18 M44,18 L70,6" stroke="#C60B1E" stroke-width="8" stroke-linecap="round"/>
+
+      <path d="M-38,-38 L38,-38 L38,24 C38,54 18,74 0,80 C-18,74 -38,54 -38,24 Z" fill="#FFFFFF" stroke="#7A3B00" stroke-width="5.5"/>
+      <path d="M-35,-35 L0,-35 L0,16 L-35,16 Z" fill="#C60B1E"/>
+      <rect x="-24" y="-22" width="14" height="24" rx="2" fill="#F6C90E"/>
+      <path d="M0,-35 L35,-35 L35,16 L0,16 Z" fill="#F7F7F7"/>
+      <circle cx="18" cy="-10" r="10" fill="#B51942"/>
+      <path d="M-35,16 L0,16 L0,76 C-16,70 -35,51 -35,24 Z" fill="#F6C90E"/>
+      <rect x="-27" y="18" width="6" height="44" fill="#C60B1E"/>
+      <rect x="-13" y="18" width="6" height="53" fill="#C60B1E"/>
+      <path d="M0,16 L35,16 L35,24 C35,51 16,70 0,76 Z" fill="#C60B1E"/>
+      <circle cx="15" cy="40" r="8" fill="none" stroke="#F6C90E" stroke-width="4.5"/>
+      <ellipse cx="0" cy="16" rx="11" ry="14" fill="#1D4ED8" stroke="#C60B1E" stroke-width="3.5"/>
+    </g>
+
+    <rect x="16" y="16" width="480" height="480" fill="url(#sheen)"/>
+  </g>
+
+  <rect x="18" y="18" width="476" height="476" rx="110" ry="110" fill="none" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="4"/>
 </svg>

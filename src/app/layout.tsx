@@ -6,6 +6,10 @@ export const metadata: Metadata = {
   title: "Español Fast — Madrid Spanish (es-ES) to B1 in 12 Weeks",
   description:
     "Personal Spain Spanish (es-ES) FSRS vocabulary, daily AI tutor, pronunciation coach, and graded reader.",
+  icons: {
+    icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
+    shortcut: "/icon.svg",
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
