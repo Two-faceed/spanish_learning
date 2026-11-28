@@ -455,14 +455,14 @@ export function WordSelectionPopup() {
   const openPopupForSelection = useCallback(
     (rawSelected: string, rect: DOMRect, contextSentence: string) => {
       const cleaned = cleanSelectedSpanishText(rawSelected);
-      if (!cleaned || cleaned.length < 1 || cleaned.length > 140) return;
+      if (!cleaned || cleaned.length < 1 || cleaned.length > 600) return;
 
       // Ignore pure numbers or symbols with no letters
       if (!/[a-záéíóúüñA-ZÁÉÍÓÚÜÑ]/.test(cleaned)) return;
 
-      // Allow single words and multi-word phrases/sentences up to 16 words
+      // Allow single words, phrases, full sentences, and short paragraphs up to 100 words
       const wordCount = cleaned.split(/\s+/).length;
-      if (wordCount > 16) return;
+      if (wordCount > 100) return;
 
       const viewportW =
         typeof window !== "undefined" ? window.innerWidth : 375;
@@ -810,7 +810,13 @@ export function WordSelectionPopup() {
                 {lookup.gender}
               </span>
             )}
-            <span className="font-display font-extrabold text-lg text-white tracking-tight break-words">
+            <span
+              className={`font-display font-extrabold text-white tracking-tight break-words ${
+                spanishTargetWord.length > 48
+                  ? "text-xs leading-snug line-clamp-3"
+                  : "text-lg"
+              }`}
+            >
               {spanishTargetWord}
             </span>
             {lookup?.pos && (

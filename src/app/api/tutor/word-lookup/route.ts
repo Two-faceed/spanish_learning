@@ -9,6 +9,8 @@ import {
   WordLookupEntry,
 } from "@/lib/tutor/word-dictionary";
 
+export const maxDuration = 30;
+
 const WORD_CACHE_DIR = path.join(process.cwd(), "data", "word-cache");
 
 function slugifyWord(word: string): string {
@@ -28,9 +30,9 @@ export async function POST(req: NextRequest) {
     };
 
     const cleanedWord = cleanSelectedSpanishText(body.word ?? "");
-    if (!cleanedWord || cleanedWord.length > 140) {
+    if (!cleanedWord || cleanedWord.length > 600) {
       return NextResponse.json(
-        { error: "Please select a word or phrase up to 140 characters" },
+        { error: "Please select a word, sentence, or passage up to 600 characters" },
         { status: 400 }
       );
     }
@@ -64,7 +66,14 @@ export async function POST(req: NextRequest) {
       ? `\nContext sentence where the learner selected it: "${body.contextSentence.slice(0, 220)}"`
       : "";
 
-    const systemPrompt = `You are a concise bidirectional Spain Spanish (es-ES, Madrid) <-> English dictionary and phrase translator.
+    const isLongPassage = cleanedWord.length > 45 || cleanedWord.split(/\s+/).length > 6;
+
+    const systemPrompt = isLongPassage
+      ? `You are a clear Spain Spanish (es-ES, Madrid) <-> English sentence and paragraph translator.
+Detect whether the selected passage is Spanish or English:
+- If SPANISH: set "direction": "es-to-en", "word" to the selected Spanish text, "lemma" to the first few words, "pos" to "phrase", "gender" to null, "meaning" to the complete, natural English translation of the ENTIRE selected passage, and leave "example_es" and "example_tr" empty "".
+- If ENGLISH: set "direction": "en-to-es", "word" to the complete, natural Madrid Spain Spanish (es-ES) translation, "lemma" to the first few words, "pos" to "phrase", "gender" to null, "meaning" to the original English text, and leave "example_es" and "example_tr" empty "".`
+      : `You are a concise bidirectional Spain Spanish (es-ES, Madrid) <-> English dictionary and phrase translator.
 Detect whether the selected word, phrase, or sentence is Spanish or English:
 - If the selected text is SPANISH: set "direction": "es-to-en", "word" to the selected Spanish text, "lemma" to its base form (or the phrase itself if multi-word), "pos" to "phrase" if multi-word, and "meaning" to its natural English translation.
 - If the selected text is ENGLISH: set "direction": "en-to-es", translate it into natural Madrid Spain Spanish (es-ES) in "word" (include 'el' or 'la' if it is a single noun), set "lemma" to the lowercase Spanish lemma or phrase, and set "meaning" to the English text.
@@ -75,19 +84,20 @@ Always include one short, natural Madrid Spanish example sentence ("example_es")
 Return ONLY valid JSON with this exact shape:
 {
   "direction": "es-to-en" | "en-to-es",
-  "word": "Spain Spanish (es-ES) word or phrase",
+  "word": "Spain Spanish (es-ES) word, phrase, or passage",
   "lemma": "Spanish base dictionary form in lowercase",
   "pos": "n | v | adj | adv | prep | pron | phrase",
   "gender": "el" | "la" | "el/la" | null,
-  "meaning": "concise English meaning (under 12 words)",
-  "example_es": "short natural Madrid Spanish sentence using the Spanish word",
-  "example_tr": "English translation of example_es"
+  "meaning": "${isLongPassage ? "complete, accurate English translation of the full selected passage" : "concise English meaning (under 12 words)"}",
+  "example_es": "${isLongPassage ? "" : "short natural Madrid Spanish sentence using the Spanish word"}",
+  "example_tr": "${isLongPassage ? "" : "English translation of example_es"}"
 }`;
 
     const rawAiText = await callGeminiFlashJson({
       systemPrompt,
       userPrompt,
       temperature: 0.2,
+      maxOutputTokens: isLongPassage ? 700 : 320,
     });
 
     const parsed = parseAiLemmaLookupJson(rawAiText);

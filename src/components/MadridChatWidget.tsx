@@ -399,12 +399,13 @@ export function MadridChatWidget() {
       {/* Floating AI Agent Chat Window / Module (Above bottom dock on mobile) */}
       {isOpen && (
         <div
-          onClick={() => setIsOpen(false)}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsOpen(false);
+          }}
           style={{ paddingBottom: "max(12px, env(safe-area-inset-bottom))" }}
           className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:justify-end p-3"
         >
           <div
-            onClick={(e) => e.stopPropagation()}
             data-word-clickable-zone="true"
             className="w-full max-w-md sm:w-[390px] mx-auto sm:mx-0 rounded-[26px] bg-[#14161B]/98 backdrop-blur-2xl border border-white/[0.12] shadow-[0_24px_60px_rgba(0,0,0,0.88)] flex flex-col overflow-hidden h-[78dvh] max-h-[540px] animate-in fade-in slide-in-from-bottom-4 duration-200"
           >
