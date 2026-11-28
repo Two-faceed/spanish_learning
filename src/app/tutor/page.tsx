@@ -97,9 +97,8 @@ export default function TutorPage() {
     // One-time seed requested by learner: mark W1 Day 1, Day 2, and Day 3 as finished
     if (
       typeof window !== "undefined" &&
-      window.localStorage.getItem("spanishx_seed_w1_d1_d3_v1") !== "1"
+      window.localStorage.getItem("spanishx_seed_w1_d1_d3_v2") !== "1"
     ) {
-      window.localStorage.setItem("spanishx_seed_w1_d1_d3_v1", "1");
       const nowIso = new Date().toISOString();
       const byId = new Map(allLessons.map((l) => [l.id, l]));
       let seededAny = false;
@@ -118,6 +117,7 @@ export default function TutorPage() {
           seededAny = true;
         }
       }
+      window.localStorage.setItem("spanishx_seed_w1_d1_d3_v2", "1");
       if (seededAny) {
         allLessons = Array.from(byId.values());
         void pushProgressToCloudFast();
@@ -253,19 +253,15 @@ export default function TutorPage() {
     [errors, knownLemmas]
   );
 
-  // Initial load: clear any stale v1/v2 cached lessons once, then find first uncompleted lesson day
+  // Initial load: find first uncompleted lesson day (never wipe synced lessons!)
   useEffect(() => {
     let mounted = true;
-    (async () => {
-      if (
-        typeof window !== "undefined" &&
-        offlineDb &&
-        window.localStorage.getItem("espanol_fast_lessons_v4") !== "1"
-      ) {
-        await offlineDb.lessons.clear();
-        window.localStorage.setItem("espanol_fast_lessons_v4", "1");
-      }
+    const onCloudSynced = () => {
+      void loadOfflineContext();
+    };
+    window.addEventListener("spanishx:cloud-synced", onCloudSynced);
 
+    (async () => {
       const { completedSet } = await loadOfflineContext();
       if (!mounted) return;
 
@@ -286,6 +282,7 @@ export default function TutorPage() {
     })();
     return () => {
       mounted = false;
+      window.removeEventListener("spanishx:cloud-synced", onCloudSynced);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
