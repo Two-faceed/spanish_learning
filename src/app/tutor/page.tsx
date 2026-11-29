@@ -309,25 +309,111 @@ export default function TutorPage() {
     await fetchOrLoadLesson(week, day, false, spanishOnlyMode);
   };
 
+  const buildLocalFallbackGrade = (
+    exercise: TutorExercise,
+    answer: string
+  ): AiGradePayloadOutput => {
+    const norm = (s: string) =>
+      s
+        .trim()
+        .replace(/^[¡¿]+|[.!?;,]+$/g, "")
+        .replace(/\s+/g, " ")
+        .toLowerCase();
+    const strip = (s: string) =>
+      s.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+    const fullCorrect = exercise.prompt.includes("__")
+      ? exercise.prompt
+          .replace(/\s*\([^)]*\)\s*$/, "")
+          .replace("__", exercise.answer)
+          .trim()
+      : exercise.answer;
+
+    const normUser = norm(answer);
+    const normExpected = norm(exercise.answer);
+    const normFull = norm(fullCorrect);
+
+    let phraseMatch = false;
+    if (exercise.prompt.includes("__")) {
+      const afterBlank = exercise.prompt
+        .split("__")[1]
+        ?.replace(/\s*\([^)]*\)\s*$/, "")
+        .trim();
+      const firstAfter = afterBlank?.split(/\s+/)[0];
+      if (firstAfter && normUser === norm(`${exercise.answer} ${firstAfter}`)) {
+        phraseMatch = true;
+      }
+    }
+
+    if (normUser === normExpected || normUser === normFull || phraseMatch) {
+      return {
+        isCorrect: true,
+        correctedSentence: fullCorrect,
+        ruleOneLine: exercise.hint || "¡Perfecto! Correct Spain Spanish form.",
+        error: null,
+      };
+    }
+
+    const accentOnly = strip(normUser) === strip(normExpected);
+    const explanation = accentOnly
+      ? `Watch the accent mark: "${exercise.answer}" requires a written tilde in Spanish.`
+      : exercise.hint ||
+        `Expected "${exercise.answer}" here (${fullCorrect}).`;
+
+    return {
+      isCorrect: false,
+      correctedSentence: fullCorrect,
+      ruleOneLine: explanation,
+      error: {
+        category: accentOnly ? "spelling" : "other",
+        wrong: answer,
+        correct: fullCorrect,
+        explanation,
+      },
+    };
+  };
+
   const handleGradeExercise = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!currentExercise || !userAnswer.trim() || grading || gradeResult) return;
 
+    const trimmedAnswer = userAnswer.trim();
     setGrading(true);
     setSavedErrorBanner(false);
     try {
-      const res = await fetch("/api/tutor/grade", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          exercise: currentExercise,
-          userAnswer: userAnswer.trim(),
-          topic: currentSpec.dayTitle,
-          cefr: currentSpec.cefr,
-          spanishOnlyMode,
-        }),
-      });
-      const data = (await res.json()) as AiGradePayloadOutput;
+      let data: AiGradePayloadOutput | null = null;
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(() => controller.abort(), 12000);
+      try {
+        const res = await fetch("/api/tutor/grade", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            exercise: currentExercise,
+            userAnswer: trimmedAnswer,
+            topic: currentSpec.dayTitle,
+            cefr: currentSpec.cefr,
+            spanishOnlyMode,
+          }),
+        });
+        const rawText = await res.text();
+        if (res.ok) {
+          const parsed = JSON.parse(rawText) as Partial<AiGradePayloadOutput>;
+          if (typeof parsed.isCorrect === "boolean") {
+            data = parsed as AiGradePayloadOutput;
+          }
+        }
+      } catch {
+        // Network/timeout/HTML error -> fall back to instant deterministic local grader
+      } finally {
+        window.clearTimeout(timeoutId);
+      }
+
+      if (!data) {
+        data = buildLocalFallbackGrade(currentExercise, trimmedAnswer);
+      }
+
       setGradeResult(data);
 
       if (data.isCorrect) {
@@ -351,6 +437,7 @@ export default function TutorPage() {
       }
     } catch (err) {
       console.error("Failed to grade exercise:", err);
+      setGradeResult(buildLocalFallbackGrade(currentExercise, trimmedAnswer));
     } finally {
       setGrading(false);
     }

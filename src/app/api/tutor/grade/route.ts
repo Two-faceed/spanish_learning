@@ -7,6 +7,8 @@ import {
 } from "@/lib/ai/json-parser";
 import { TutorExercise } from "@/types/database";
 
+export const maxDuration = 30;
+
 function normalizeForComparison(text: string): string {
   return text
     .trim()
@@ -54,12 +56,38 @@ export async function POST(req: NextRequest) {
 
     const normUser = normalizeForComparison(userAnswer);
     const normExpected = normalizeForComparison(exercise.answer);
+    const fullCorrectSentence = buildFullCorrectSentence(
+      exercise,
+      exercise.answer
+    );
+    const normFullCorrect = normalizeForComparison(fullCorrectSentence);
 
-    // Fast path: exact match (case/punctuation-insensitive, accents preserved)
-    if (normUser === normExpected) {
+    // Fast path: exact match, full sentence match, or fill-in blank + following word (e.g. "un billete" for "__ billete")
+    let isFillInPhraseMatch = false;
+    if (exercise.prompt.includes("__")) {
+      const afterBlank = exercise.prompt
+        .split("__")[1]
+        ?.replace(/\s*\([^)]*\)\s*$/, "")
+        .trim();
+      const firstAfterWord = afterBlank?.split(/\s+/)[0];
+      if (firstAfterWord) {
+        const expectedWithNext = normalizeForComparison(
+          `${exercise.answer} ${firstAfterWord}`
+        );
+        if (normUser === expectedWithNext) {
+          isFillInPhraseMatch = true;
+        }
+      }
+    }
+
+    if (
+      normUser === normExpected ||
+      normUser === normFullCorrect ||
+      isFillInPhraseMatch
+    ) {
       const result: AiGradePayloadOutput = {
         isCorrect: true,
-        correctedSentence: buildFullCorrectSentence(exercise, exercise.answer),
+        correctedSentence: fullCorrectSentence,
         ruleOneLine: exercise.hint || "¡Perfecto! Correct Spain Spanish form.",
         error: null,
       };
