@@ -119,6 +119,7 @@ export default function HomePage() {
         dailyMinutes: settings.daily_minutes,
         newWordsLearnedToday: session.new_count,
         extraBatchesToday: session.extra_batches,
+        settings,
       });
 
       setDueCount(queue.dueCards.length);
@@ -284,6 +285,7 @@ export default function HomePage() {
         dailyMinutes: settings.daily_minutes,
         newWordsLearnedToday: session.new_count,
         extraBatchesToday: session.extra_batches,
+        settings,
       });
       const allQueue = [...q.dueCards, ...q.newCards].slice(0, 40);
       await prefetchQueueAudioForOffline(

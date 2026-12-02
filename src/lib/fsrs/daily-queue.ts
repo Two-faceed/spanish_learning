@@ -178,6 +178,10 @@ export function buildDailyStudyQueue(params: {
   dailyMinutes: 30 | 60 | 90;
   newWordsLearnedToday: number;
   extraBatchesToday: number;
+  settings?: Pick<
+    SettingsRecord,
+    "new_words_start" | "weekly_increase" | "new_words_max"
+  >;
 }): {
   dueCards: CardWithNote[];
   newCards: CardWithNote[];
@@ -216,6 +220,7 @@ export function buildDailyStudyQueue(params: {
     dueReviewCount: dueCards.length,
     dailyMinutes: params.dailyMinutes,
     extraBatchesToday: params.extraBatchesToday,
+    settings: params.settings,
   });
 
   const remainingNewWordsToday = Math.max(

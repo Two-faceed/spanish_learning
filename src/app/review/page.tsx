@@ -126,6 +126,7 @@ export default function ReviewPage() {
         dailyMinutes: settings.daily_minutes,
         newWordsLearnedToday: session.new_count,
         extraBatchesToday: session.extra_batches,
+        settings,
       });
 
       const dueSpread = spreadSameNoteCards(built.dueCards);
