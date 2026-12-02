@@ -24,10 +24,8 @@ describe("Phase 5 — Daily Loop Scaling & 12-City Spain Journey Map", () => {
     expect(sum(plan30)).toBeLessThan(sum(plan60));
     expect(sum(plan60)).toBeLessThan(sum(plan90));
 
-    // Progressive unlock: Week 1 A0 (<70 words) gets 4 core foundation stages;
-    // Week 2 (or 70+ words) unlocks Pronunciation (5 stages);
-    // Early A1 (150..349 words) unlocks Reading (6 stages);
-    // 350+ words unlocks full 7-stage path including Voice Roleplay.
+    // Progressive unlock: Week 1 gets no Pronunciation (even with 180+ words);
+    // Week 2 unlocks Pronunciation; 150+ words unlocks Reading; 350+ words unlocks Speak.
     const a0Plan = buildScaledDailyPlan(60, { wordsLearned: 30, currentWeek: 1 });
     expect(a0Plan.map((b) => b.id)).toEqual([
       "warmup",
@@ -36,6 +34,18 @@ describe("Phase 5 — Daily Loop Scaling & 12-City Spain Journey Map", () => {
       "wrapup",
     ]);
     expect(a0Plan.map((b) => b.stepNumber)).toEqual([1, 2, 3, 4]);
+
+    const week1HighWords = buildScaledDailyPlan(60, {
+      wordsLearned: 180,
+      currentWeek: 1,
+    });
+    expect(week1HighWords.map((b) => b.id)).toEqual([
+      "warmup",
+      "new_words",
+      "grammar",
+      "read",
+      "wrapup",
+    ]);
 
     const week2Plan = buildScaledDailyPlan(60, { wordsLearned: 45, currentWeek: 2 });
     expect(week2Plan.map((b) => b.id)).toEqual([
@@ -57,7 +67,7 @@ describe("Phase 5 — Daily Loop Scaling & 12-City Spain Journey Map", () => {
       "wrapup",
     ]);
 
-    const fullPlan = buildScaledDailyPlan(60, { wordsLearned: 360 });
+    const fullPlan = buildScaledDailyPlan(60, { wordsLearned: 360, currentWeek: 2 });
     expect(fullPlan).toHaveLength(7);
 
     const earlyOverride = buildScaledDailyPlan(60, {

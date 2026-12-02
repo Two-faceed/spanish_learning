@@ -535,18 +535,26 @@ export default function HomePage() {
         </div>
 
         {/* Progressive Unlock Note for A0 / Early A1 Learners */}
-        {wordsLearned < UNLOCK_SPEAK_WORDS && (
+        {(journey.currentWeek < 2 || wordsLearned < UNLOCK_SPEAK_WORDS) && (
           <div className="rounded-2xl bg-[#14161B]/80 border border-white/[0.05] px-3.5 py-2.5 flex items-center justify-between gap-2 text-[11px]">
             <div className="flex items-center gap-2 text-zinc-400 min-w-0">
               <Lock className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
               <span className="truncate">
                 {unlockAllEarly
                   ? "All 7 stages unlocked early"
-                  : journey.currentWeek < 2 && wordsLearned < 70
-                    ? `Pronunciation unlocks Week 2 · Reading at ${UNLOCK_PRONUNCIATION_READING_WORDS}w`
-                    : wordsLearned < UNLOCK_PRONUNCIATION_READING_WORDS
-                      ? `Reading unlocks at ${UNLOCK_PRONUNCIATION_READING_WORDS}w · Speak at ${UNLOCK_SPEAK_WORDS}w`
-                      : `Voice Roleplay unlocks at ${UNLOCK_SPEAK_WORDS} words`}
+                  : [
+                      journey.currentWeek < 2
+                        ? "Pronunciation unlocks Week 2"
+                        : null,
+                      wordsLearned < UNLOCK_PRONUNCIATION_READING_WORDS
+                        ? `Reading at ${UNLOCK_PRONUNCIATION_READING_WORDS}w`
+                        : null,
+                      wordsLearned < UNLOCK_SPEAK_WORDS
+                        ? `Speak at ${UNLOCK_SPEAK_WORDS}w`
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
               </span>
             </div>
             <button

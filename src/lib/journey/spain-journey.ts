@@ -365,10 +365,7 @@ export function buildScaledDailyPlan(
   const week = options.currentWeek ?? 1;
   const filtered = allBlocks.filter((b) => {
     if (b.id === "pronunciation") {
-      return (
-        week >= UNLOCK_PRONUNCIATION_WEEK ||
-        learned >= UNLOCK_PRONUNCIATION_WORDS
-      );
+      return week >= UNLOCK_PRONUNCIATION_WEEK;
     }
     if (b.id === "read") {
       return learned >= UNLOCK_PRONUNCIATION_READING_WORDS;
