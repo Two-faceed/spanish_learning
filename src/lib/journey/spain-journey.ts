@@ -274,12 +274,18 @@ export interface DailyLoopBlock {
 /**
  * Scales the 7 fixed daily blocks from docs/SPEC.md to the learner's chosen 30 / 60 / 90 min budget.
  */
+export const UNLOCK_PRONUNCIATION_WEEK = 2;
+export const UNLOCK_PRONUNCIATION_WORDS = 70;
 export const UNLOCK_PRONUNCIATION_READING_WORDS = 150;
 export const UNLOCK_SPEAK_WORDS = 350;
 
 export function buildScaledDailyPlan(
   dailyMinutes: 30 | 60 | 90,
-  options?: { wordsLearned?: number; unlockAllEarly?: boolean }
+  options?: {
+    wordsLearned?: number;
+    currentWeek?: number;
+    unlockAllEarly?: boolean;
+  }
 ): DailyLoopBlock[] {
   const scale = dailyMinutes / 60;
   const mins = (base: number, minVal = 2) =>
@@ -356,8 +362,15 @@ export function buildScaledDailyPlan(
   }
 
   const learned = options.wordsLearned;
+  const week = options.currentWeek ?? 1;
   const filtered = allBlocks.filter((b) => {
-    if (b.id === "pronunciation" || b.id === "read") {
+    if (b.id === "pronunciation") {
+      return (
+        week >= UNLOCK_PRONUNCIATION_WEEK ||
+        learned >= UNLOCK_PRONUNCIATION_WORDS
+      );
+    }
+    if (b.id === "read") {
       return learned >= UNLOCK_PRONUNCIATION_READING_WORDS;
     }
     if (b.id === "speak") {

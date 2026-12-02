@@ -178,15 +178,21 @@ export default function TodayLoopPage() {
     }
   }, []);
 
+  const journey = useMemo(
+    () => computeJourneyProgress({ lessons, wordsLearned }),
+    [lessons, wordsLearned]
+  );
+
   const blocks = useMemo(() => {
     const unlockAllEarly =
       typeof window !== "undefined" &&
       window.localStorage.getItem("spanishx_unlock_all_stages_v1") === "1";
     return buildScaledDailyPlan(dailyMinutes, {
       wordsLearned,
+      currentWeek: journey.currentWeek,
       unlockAllEarly,
     });
-  }, [dailyMinutes, wordsLearned]);
+  }, [dailyMinutes, wordsLearned, journey.currentWeek]);
 
   const toggleBlockDone = (id: DailyLoopBlock["id"]) => {
     setCompletedBlockIds((prev) => {
@@ -233,11 +239,6 @@ export default function TodayLoopPage() {
     }
     setShowWrapUp(false);
   };
-
-  const journey = useMemo(
-    () => computeJourneyProgress({ lessons, wordsLearned }),
-    [lessons, wordsLearned]
-  );
 
   const nextBlock =
     blocks.find((b) => !completedBlockIds.includes(b.id)) ?? blocks[blocks.length - 1];

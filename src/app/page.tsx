@@ -193,23 +193,24 @@ export default function HomePage() {
     });
   };
 
+  const journey = useMemo(
+    () => computeJourneyProgress({ lessons: allLessons, wordsLearned }),
+    [allLessons, wordsLearned]
+  );
+
   const stages = useMemo(
     () =>
       buildScaledDailyPlan(dailyMinutes, {
         wordsLearned,
+        currentWeek: journey.currentWeek,
         unlockAllEarly,
       }),
-    [dailyMinutes, wordsLearned, unlockAllEarly]
+    [dailyMinutes, wordsLearned, journey.currentWeek, unlockAllEarly]
   );
 
   const completedVisibleCount = useMemo(
     () => stages.filter((s) => completedStages.includes(s.id)).length,
     [stages, completedStages]
-  );
-
-  const journey = useMemo(
-    () => computeJourneyProgress({ lessons: allLessons, wordsLearned }),
-    [allLessons, wordsLearned]
   );
 
   const currentCity =
@@ -539,9 +540,11 @@ export default function HomePage() {
               <span className="truncate">
                 {unlockAllEarly
                   ? "All 7 stages unlocked early"
-                  : wordsLearned < UNLOCK_PRONUNCIATION_READING_WORDS
-                    ? `Reading & Pronunciation unlock at ${UNLOCK_PRONUNCIATION_READING_WORDS}w · Speak at ${UNLOCK_SPEAK_WORDS}w`
-                    : `Voice Roleplay unlocks at ${UNLOCK_SPEAK_WORDS} words`}
+                  : journey.currentWeek < 2 && wordsLearned < 70
+                    ? `Pronunciation unlocks Week 2 · Reading at ${UNLOCK_PRONUNCIATION_READING_WORDS}w`
+                    : wordsLearned < UNLOCK_PRONUNCIATION_READING_WORDS
+                      ? `Reading unlocks at ${UNLOCK_PRONUNCIATION_READING_WORDS}w · Speak at ${UNLOCK_SPEAK_WORDS}w`
+                      : `Voice Roleplay unlocks at ${UNLOCK_SPEAK_WORDS} words`}
               </span>
             </div>
             <button
