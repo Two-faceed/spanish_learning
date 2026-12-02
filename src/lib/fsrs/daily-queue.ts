@@ -44,7 +44,8 @@ export function getScheduledNewWordsForWeek(
 ): number {
   const w = Math.max(1, weekNumber);
   const raw = settings.new_words_start + (w - 1) * settings.weekly_increase;
-  return Math.min(settings.new_words_max, Math.max(MIN_DAILY_NEW_WORDS, raw));
+  const floor = Math.min(MIN_DAILY_NEW_WORDS, Math.max(1, settings.new_words_start));
+  return Math.min(settings.new_words_max, Math.max(floor, raw));
 }
 
 /**

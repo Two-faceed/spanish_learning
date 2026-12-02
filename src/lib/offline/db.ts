@@ -122,7 +122,7 @@ export const DEFAULT_SETTINGS: SettingsRecord = {
   id: 1,
   daily_minutes: 60,
   new_words_start: 10,
-  weekly_increase: 10,
+  weekly_increase: 0,
   new_words_max: 50,
   voice: "es-ES-AlvaroNeural",
   voice_minutes_cap: 15,
@@ -130,10 +130,36 @@ export const DEFAULT_SETTINGS: SettingsRecord = {
   field_mappings: {},
 };
 
+const FIXED_DAILY_10_MIGRATION_KEY = "spanishx_fixed_daily_10_v1";
+
 export async function getOrInitSettings(): Promise<SettingsRecord> {
   if (!offlineDb) return DEFAULT_SETTINGS;
   const existing = await offlineDb.settings.get(1);
-  if (existing) return existing;
+  if (existing) {
+    // One-time migration requested by learner: reset daily new words to fixed 10/day
+    if (
+      typeof window !== "undefined" &&
+      window.localStorage.getItem(FIXED_DAILY_10_MIGRATION_KEY) !== "1"
+    ) {
+      window.localStorage.setItem(FIXED_DAILY_10_MIGRATION_KEY, "1");
+      if (existing.new_words_start !== 10 || existing.weekly_increase !== 0) {
+        const updated: SettingsRecord = {
+          ...existing,
+          new_words_start: 10,
+          weekly_increase: 0,
+        };
+        await offlineDb.settings.put(updated);
+        // Push updated setting to cloud in background without circular import issues
+        void fetch("/api/sync", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ settings: updated }),
+        }).catch(() => {});
+        return updated;
+      }
+    }
+    return existing;
+  }
   await offlineDb.settings.put(DEFAULT_SETTINGS);
   return DEFAULT_SETTINGS;
 }

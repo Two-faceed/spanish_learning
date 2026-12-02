@@ -106,10 +106,28 @@ export default function SettingsPage() {
     setAppTheme(themeId);
   };
 
+  const persistSettingsInstant = async (next: SettingsRecord) => {
+    setSettings(next);
+    if (!offlineDb) return;
+    await offlineDb.settings.put(next);
+    void fetch("/api/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ settings: next }),
+    }).catch(() => {});
+    setSavedNotice(true);
+    setTimeout(() => setSavedNotice(false), 2000);
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!offlineDb || !settings) return;
     await offlineDb.settings.put(settings);
+    void fetch("/api/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ settings }),
+    }).catch(() => {});
     void syncPendingToServer();
     setSavedNotice(true);
     setTimeout(() => setSavedNotice(false), 2500);
@@ -430,62 +448,93 @@ export default function SettingsPage() {
           </p>
         </div>
 
-        {/* New Word Ramp Settings */}
-        <div className="grid grid-cols-3 gap-2.5 pt-2 border-t border-white/[0.06]">
-          <div>
-            <label className="block text-[11px] font-bold text-zinc-400 mb-1">
-              Week 1 Start
+        {/* Daily New Words Quick Picker (Instant Save) */}
+        <div className="pt-2 border-t border-white/[0.06] space-y-2.5">
+          <div className="flex items-center justify-between">
+            <label className="block text-xs font-bold text-white">
+              New Words Per Day
             </label>
-            <input
-              type="number"
-              min={10}
-              max={50}
-              value={settings.new_words_start}
-              onChange={(e) =>
-                setSettings({
+            <span className="text-[10px] font-bold uppercase tracking-wider text-[#FF4F17]">
+              {settings.weekly_increase === 0
+                ? `${settings.new_words_start} / day · Fixed`
+                : `Starts ${settings.new_words_start} (+${settings.weekly_increase}/wk)`}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-5 gap-1.5">
+            {[5, 10, 15, 20, 30].map((count) => {
+              const active =
+                settings.new_words_start === count &&
+                settings.weekly_increase === 0;
+              return (
+                <button
+                  key={count}
+                  type="button"
+                  onClick={() =>
+                    void persistSettingsInstant({
+                      ...settings,
+                      new_words_start: count,
+                      weekly_increase: 0,
+                      new_words_max: Math.max(settings.new_words_max, count),
+                    })
+                  }
+                  className={`py-2.5 rounded-2xl text-xs font-extrabold border transition ${
+                    active
+                      ? "bg-[#FF4F17] text-black border-[#FF4F17] shadow-[0_6px_20px_rgba(255,79,23,0.3)]"
+                      : "bg-[#121418] text-zinc-300 border-white/[0.06] hover:text-white"
+                  }`}
+                >
+                  {count}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center justify-between gap-3 pt-1">
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-bold text-zinc-400">
+                Custom:
+              </span>
+              <input
+                type="number"
+                min={5}
+                max={50}
+                value={settings.new_words_start}
+                onChange={(e) => {
+                  const val = Math.min(50, Math.max(5, Number(e.target.value) || 5));
+                  void persistSettingsInstant({
+                    ...settings,
+                    new_words_start: val,
+                    new_words_max: Math.max(settings.new_words_max, val),
+                  });
+                }}
+                className="w-16 rounded-xl bg-[#121418] border border-white/10 text-white px-2.5 py-1.5 text-xs font-bold text-center"
+              />
+              <span className="text-[11px] text-zinc-500">words/day</span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() =>
+                void persistSettingsInstant({
                   ...settings,
-                  new_words_start: Math.max(10, Number(e.target.value)),
+                  weekly_increase: settings.weekly_increase > 0 ? 0 : 10,
                 })
               }
-              className="w-full rounded-xl bg-[#121418] border border-white/10 text-white px-3 py-2 text-xs font-bold"
-            />
+              className={`px-3 py-1.5 rounded-full text-[10px] font-extrabold border transition ${
+                settings.weekly_increase > 0
+                  ? "bg-[#FF4F17]/20 border-[#FF4F17]/40 text-[#FF4F17]"
+                  : "bg-[#121418] border-white/10 text-zinc-400 hover:text-white"
+              }`}
+            >
+              {settings.weekly_increase > 0
+                ? "Auto-ramp: +10/wk"
+                : "Auto-ramp: Off"}
+            </button>
           </div>
-          <div>
-            <label className="block text-[11px] font-bold text-zinc-400 mb-1">
-              Weekly +Ramp
-            </label>
-            <input
-              type="number"
-              min={0}
-              max={20}
-              value={settings.weekly_increase}
-              onChange={(e) =>
-                setSettings({
-                  ...settings,
-                  weekly_increase: Math.max(0, Number(e.target.value)),
-                })
-              }
-              className="w-full rounded-xl bg-[#121418] border border-white/10 text-white px-3 py-2 text-xs font-bold"
-            />
-          </div>
-          <div>
-            <label className="block text-[11px] font-bold text-zinc-400 mb-1">
-              Max / Day
-            </label>
-            <input
-              type="number"
-              min={10}
-              max={100}
-              value={settings.new_words_max}
-              onChange={(e) =>
-                setSettings({
-                  ...settings,
-                  new_words_max: Math.max(10, Number(e.target.value)),
-                })
-              }
-              className="w-full rounded-xl bg-[#121418] border border-white/10 text-white px-3 py-2 text-xs font-bold"
-            />
-          </div>
+          <p className="text-[11px] text-zinc-400">
+            Tap any number to save instantly across Mac &amp; phone. Stays fixed until you change it.
+          </p>
         </div>
 
         {/* Course Start Date */}
