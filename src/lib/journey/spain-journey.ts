@@ -276,7 +276,7 @@ export interface DailyLoopBlock {
  */
 export const UNLOCK_PRONUNCIATION_WEEK = 2;
 export const UNLOCK_PRONUNCIATION_WORDS = 70;
-export const UNLOCK_PRONUNCIATION_READING_WORDS = 150;
+export const UNLOCK_PRONUNCIATION_READING_WORDS = 500;
 export const UNLOCK_SPEAK_WORDS = 350;
 
 export function buildScaledDailyPlan(
