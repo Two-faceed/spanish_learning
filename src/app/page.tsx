@@ -32,7 +32,14 @@ import {
   UNLOCK_PRONUNCIATION_READING_WORDS,
   UNLOCK_SPEAK_WORDS,
 } from "@/lib/journey/spain-journey";
-import { LessonRecord } from "@/types/database";
+import { WeeklyStreakStrip } from "@/components/WeeklyStreakStrip";
+import {
+  CardRecord,
+  LessonRecord,
+  PronunciationAttemptRecord,
+  ReviewLogRecord,
+  SessionRecord,
+} from "@/types/database";
 
 const TODAY_BLOCKS_STORAGE_PREFIX = "espanol_fast_daily_blocks_v1_";
 const UNLOCK_ALL_STAGES_KEY = "spanishx_unlock_all_stages_v1";
@@ -50,6 +57,16 @@ export default function HomePage() {
   const [dailyMinutes, setDailyMinutes] = useState<30 | 60 | 90>(60);
   const [completedStages, setCompletedStages] = useState<string[]>([]);
   const [allLessons, setAllLessons] = useState<LessonRecord[]>([]);
+  const [allSessions, setAllSessions] = useState<SessionRecord[]>([]);
+  const [reviewedCardTimestamps, setReviewedCardTimestamps] = useState<
+    Pick<CardRecord, "reps" | "last_review">[]
+  >([]);
+  const [reviewLogTimestamps, setReviewLogTimestamps] = useState<
+    Pick<ReviewLogRecord, "reviewed_at">[]
+  >([]);
+  const [allPronAttempts, setAllPronAttempts] = useState<
+    Pick<PronunciationAttemptRecord, "created_at">[]
+  >([]);
   const [cachedAudioCount, setCachedAudioCount] = useState(0);
   const [cachingOffline, setCachingOffline] = useState(false);
   const [cacheProgressText, setCacheProgressText] = useState<string | null>(
@@ -84,6 +101,8 @@ export default function HomePage() {
         cards,
         settings,
         session,
+        sessionsList,
+        reviewLogsList,
         audioCount,
         lessonsList,
         attempts,
@@ -94,6 +113,8 @@ export default function HomePage() {
         offlineDb.cards.toArray(),
         getOrInitSettings(),
         getOrInitTodaySession(todayStr),
+        offlineDb.sessions.toArray(),
+        offlineDb.review_logs.toArray(),
         offlineDb.audio_blobs.count(),
         offlineDb.lessons.toArray(),
         offlineDb.pron_attempts.toArray(),
@@ -105,6 +126,16 @@ export default function HomePage() {
       setDailyMinutes(settings.daily_minutes);
       setCachedAudioCount(audioCount);
       setAllLessons(lessonsList);
+      setAllSessions(sessionsList);
+      setReviewedCardTimestamps(
+        cards
+          .filter((c) => c.reps > 0 && Boolean(c.last_review))
+          .map((c) => ({ reps: c.reps, last_review: c.last_review }))
+      );
+      setReviewLogTimestamps(
+        reviewLogsList.map((r) => ({ reviewed_at: r.reviewed_at }))
+      );
+      setAllPronAttempts(attempts.map((a) => ({ created_at: a.created_at })));
 
       const learnedIds = new Set(
         cards.filter((c) => c.reps > 0).map((c) => c.note_id)
@@ -453,6 +484,16 @@ export default function HomePage() {
           </div>
         )}
       </section>
+
+      {/* 1.5 WEEKLY STREAK & PAST LESSON HISTORY STRIP */}
+      <WeeklyStreakStrip
+        todayStr={todayStr}
+        sessions={allSessions}
+        lessons={allLessons}
+        cards={reviewedCardTimestamps}
+        reviewLogs={reviewLogTimestamps}
+        pronAttempts={allPronAttempts}
+      />
 
       {/* 2. ADAPTIVE DAILY STAGES TIMELINE */}
       <section className="space-y-2">
