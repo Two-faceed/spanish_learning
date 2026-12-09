@@ -121,7 +121,7 @@ export async function GET(req: NextRequest) {
         textsRes,
         wordStatusRes,
       ] = await Promise.all([
-        supabase.from("notes").select("*").neq("source", "deck").limit(2000),
+        supabase.from("notes").select("*").eq("source", "manual").limit(2000),
         supabase.from("cards").select("*").gt("reps", 0).limit(5000),
         supabase.from("sessions").select("*").limit(500),
         supabase.from("settings").select("*").limit(5),
@@ -223,6 +223,7 @@ export async function POST(req: NextRequest) {
       session?: SessionRecord;
       settings?: SettingsRecord;
       fullBackup?: FullBackupPayload;
+      cleanupAutoNotes?: boolean;
     };
 
     const supabase = getSupabaseServerAdminClient();
@@ -243,6 +244,24 @@ export async function POST(req: NextRequest) {
         ok: true,
         mode: "local-only",
         syncedCount: body.pendingReviews?.length ?? 0,
+      });
+    }
+
+    if (body.cleanupAutoNotes) {
+      const { data: unwanted } = await supabase
+        .from("notes")
+        .select("id")
+        .not("source", "in", '("deck","manual")')
+        .limit(2000);
+      const ids = (unwanted ?? []).map((r: { id: string }) => r.id);
+      if (ids.length > 0) {
+        await supabase.from("cards").delete().in("note_id", ids);
+        await supabase.from("notes").delete().in("id", ids);
+      }
+      return NextResponse.json({
+        ok: true,
+        mode: "supabase",
+        deletedNotes: ids.length,
       });
     }
 

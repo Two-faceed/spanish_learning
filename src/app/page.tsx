@@ -22,9 +22,13 @@ import {
 import {
   buildDailyStudyQueue,
   getStudyWeekNumber,
+  isEligibleVocabularyNote,
 } from "@/lib/fsrs/daily-queue";
 import { prefetchQueueAudioForOffline } from "@/lib/audio/player";
-import { saveImportedDeckLocally } from "@/lib/offline/sync-manager";
+import {
+  purgeUnwantedFlashcardsOnce,
+  saveImportedDeckLocally,
+} from "@/lib/offline/sync-manager";
 import { ParsedApkgResult } from "@/lib/anki/parser";
 import {
   buildScaledDailyPlan,
@@ -96,6 +100,7 @@ export default function HomePage() {
 
     setLoading(true);
     try {
+      await purgeUnwantedFlashcardsOnce();
       const [
         notes,
         cards,
@@ -137,8 +142,13 @@ export default function HomePage() {
       );
       setAllPronAttempts(attempts.map((a) => ({ created_at: a.created_at })));
 
+      const eligibleNoteIds = new Set(
+        notes.filter((n) => isEligibleVocabularyNote(n)).map((n) => n.id)
+      );
       const learnedIds = new Set(
-        cards.filter((c) => c.reps > 0).map((c) => c.note_id)
+        cards
+          .filter((c) => c.reps > 0 && eligibleNoteIds.has(c.note_id))
+          .map((c) => c.note_id)
       );
       setWordsLearned(learnedIds.size);
 

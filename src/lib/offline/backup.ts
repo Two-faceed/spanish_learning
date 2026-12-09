@@ -467,10 +467,13 @@ export async function syncProgressFromCloudFast(): Promise<boolean> {
       }
     }
 
-    // 3. Safely merge non-deck mined/tutor notes (deduping &anki_guid)
+    // 3. Safely merge ONLY explicit manual notes added by the user (never auto-injected tutor sentences)
     if (Array.isArray(p.notes) && p.notes.length > 0) {
       try {
-        await bulkPutNotesSafe(p.notes);
+        const manualOnly = p.notes.filter((n) => n.source === "manual");
+        if (manualOnly.length > 0) {
+          await bulkPutNotesSafe(manualOnly);
+        }
       } catch (e) {
         console.warn("[sync] notes merge warning:", e);
       }
@@ -571,13 +574,21 @@ export async function pushProgressToCloudFast(): Promise<void> {
       offlineDb.word_status.toArray(),
     ]);
 
-    const minedNotes = allNotes.filter((n) => n.source !== "deck");
-    const reviewedCards = allCards.filter((c) => c.reps > 0 || c.state !== 0);
+    const manualNotes = allNotes.filter((n) => n.source === "manual");
+    const allowedNoteIds = new Set(
+      allNotes
+        .filter((n) => n.source === "deck" || n.source === "manual")
+        .map((n) => n.id)
+    );
+    const reviewedCards = allCards.filter(
+      (c) =>
+        allowedNoteIds.has(c.note_id) && (c.reps > 0 || c.state !== 0)
+    );
     // Only push completed lessons so an uncompleted preview on another device never overwrites a finished lesson
     const completedLessons = lessons.filter((l) => Boolean(l.completed_at));
 
     const partialTables: Partial<FullBackupPayload["tables"]> = {
-      notes: minedNotes,
+      notes: manualNotes,
       cards: reviewedCards,
       sessions,
       settings,

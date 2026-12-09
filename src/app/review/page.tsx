@@ -38,6 +38,7 @@ import {
   matchesSpanishTargetAnswer,
 } from "@/lib/anki/field-mapping";
 import {
+  purgeUnwantedFlashcardsOnce,
   recordCardReviewOfflineFirst,
   scheduleSpeakCardForLowPronunciation,
 } from "@/lib/offline/sync-manager";
@@ -111,6 +112,7 @@ export default function ReviewPage() {
     if (!offlineDb) return;
     setLoading(true);
     try {
+      await purgeUnwantedFlashcardsOnce();
       const [notes, cards, settings, session] = await Promise.all([
         offlineDb.notes.toArray(),
         offlineDb.cards.toArray(),
@@ -580,7 +582,7 @@ export default function ReviewPage() {
   const intervals = previewNextIntervals(currentCard);
   const leech = isLeechCard(currentCard);
   const genderBadge = getGenderBadge(note.gender);
-  const isFifthCardSpeakPrompt = (currentIndex + 1) % 5 === 0;
+  const isFifthCardSpeakPrompt = false;
 
   const normalizedTyped = typedAnswer.trim().toLowerCase();
   const matchesTarget = matchesSpanishTargetAnswer(
@@ -664,18 +666,12 @@ export default function ReviewPage() {
 
           <PronunciationRecorderCard
             compact
-            referenceText={
-              note.example_es && note.example_es.length <= 120
-                ? note.example_es.split(" -- ")[0].trim()
-                : note.word
-            }
+            referenceText={note.word}
             englishTranslation={note.meaning}
-            sourceLabel={`Speak Check · ${note.word}`}
+            sourceLabel={`Speak Word · ${note.word}`}
             mode="review_speak"
             nativeAudioFilename={
-              note.example_es
-                ? (note.audio_example_url ?? note.deck_audio_example_url)
-                : (note.audio_word_url ?? note.deck_audio_word_url)
+              note.audio_word_url ?? note.deck_audio_word_url
             }
             onScored={(res) => void handleReviewSpeakScored(res)}
           />
@@ -828,29 +824,9 @@ export default function ReviewPage() {
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-[#FF4F17]/15 hover:bg-[#FF4F17]/25 text-[#FF4F17] border border-[#FF4F17]/30 text-xs font-bold transition"
                 >
                   <Volume2 className="w-4 h-4" />
-                  <span>Word</span>
+                  <span>Listen</span>
                 </button>
-                {note.example_es && (
-                  <button
-                    onClick={() => void triggerSentenceAudio(currentCard)}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-[#22252C] hover:bg-[#2B2F38] text-zinc-200 border border-white/[0.06] text-xs font-bold transition"
-                  >
-                    <Volume2 className="w-4 h-4" />
-                    <span>Sentence</span>
-                  </button>
-                )}
               </div>
-
-              {note.example_es && (
-                <div className="bg-[#121418] rounded-2xl p-3.5 border border-white/[0.05] space-y-1">
-                  <p className="text-sm text-zinc-200">
-                    &ldquo;{note.example_es}&rdquo;
-                  </p>
-                  <p className="font-mono text-[11px] text-[#FF4F17]/80">
-                    [{toMadridEnglishPhonetics(note.example_es)}]
-                  </p>
-                </div>
-              )}
             </>
           )}
 
@@ -867,17 +843,8 @@ export default function ReviewPage() {
                 </span>
               </button>
               <p className="text-xs text-zinc-400">
-                Tap to replay the Spain (<code className="font-mono">es-ES</code>) audio clip
+                Tap to replay the word audio
               </p>
-              {note.example_es && (
-                <button
-                  onClick={() => void triggerSentenceAudio(currentCard)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-[#22252C] hover:bg-[#2B2F38] text-zinc-300 text-xs font-semibold"
-                >
-                  <Volume2 className="w-3.5 h-3.5 text-[#FF4F17]" />
-                  <span>Play Example Sentence</span>
-                </button>
-              )}
             </div>
           )}
 
@@ -891,11 +858,6 @@ export default function ReviewPage() {
                 <h2 className="font-display text-3xl font-extrabold text-white mt-1">
                   {note.meaning}
                 </h2>
-                {note.example_tr && (
-                  <p className="text-xs text-zinc-400 mt-1.5">
-                    &ldquo;{note.example_tr}&rdquo;
-                  </p>
-                )}
               </div>
 
               {(note.gender === "el" || note.gender === "la") && !revealed && (

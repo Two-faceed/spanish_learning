@@ -12,6 +12,7 @@ import {
   getEffectiveDailyNewWordsTarget,
   getScheduledNewWordsForWeek,
   getStudyWeekNumber,
+  isEligibleVocabularyNote,
 } from "@/lib/fsrs/daily-queue";
 import { NoteRecord } from "@/types/database";
 
@@ -193,17 +194,112 @@ describe("FSRS Scheduler & Daily Queue", () => {
       extraBatchesToday: 0,
     });
 
-    expect(queue.newCards).toHaveLength(40);
+    expect(queue.newCards).toHaveLength(30);
+    expect(queue.newCards.every((c) => c.type !== "cloze" && c.type !== "speak")).toBe(
+      true
+    );
     // First 10 cards introduce all 10 distinct words (recognition wave)
     const firstTenNoteIds = new Set(
       queue.newCards.slice(0, 10).map((c) => c.note_id)
     );
     expect(firstTenNoteIds.size).toBe(10);
 
-    // No two consecutive cards across the entire 40-card queue have the same note_id
+    // No two consecutive cards across the entire 30-card queue have the same note_id
     for (let i = 1; i < queue.newCards.length; i++) {
       expect(queue.newCards[i].note_id).not.toBe(queue.newCards[i - 1].note_id);
     }
+  });
+
+  it("excludes tutor sentences, cloze sentence cards, and grammar function words (el,la, this/that, ser/being, ir/go) from both due reviews and new cards", () => {
+    const now = new Date("2026-12-09T08:00:00.000Z");
+    const past = new Date("2026-12-08T08:00:00.000Z");
+
+    const badTutorSentence: NoteRecord = {
+      ...makeNote(1, "Compro un billete para Toledo.", "compro un billete"),
+      source: "tutor",
+    };
+    const badArticle: NoteRecord = {
+      ...makeNote(2, "el,la", "el,la"),
+      pos: "art",
+      meaning: "the (+ m, f)",
+    };
+    const badDemonstrative: NoteRecord = {
+      ...makeNote(3, "este", "este"),
+      pos: "adj",
+      meaning: "this (m) [esta (f)]",
+    };
+    const badBeing: NoteRecord = {
+      ...makeNote(4, "el ser", "ser"),
+      pos: "nm",
+      meaning: "being",
+    };
+    const badGo: NoteRecord = {
+      ...makeNote(5, "ir", "ir"),
+      pos: "v",
+      meaning: "to go",
+    };
+    const goodDeckNoun: NoteRecord = {
+      ...makeNote(6, "el coche", "coche"),
+      pos: "nm",
+      meaning: "car",
+      source: "deck",
+    };
+    const goodManualWord: NoteRecord = {
+      ...makeNote(7, "la maleta", "maleta"),
+      pos: "nf",
+      meaning: "suitcase",
+      source: "manual",
+    };
+
+    expect(isEligibleVocabularyNote(badTutorSentence)).toBe(false);
+    expect(isEligibleVocabularyNote(badArticle)).toBe(false);
+    expect(isEligibleVocabularyNote(badDemonstrative)).toBe(false);
+    expect(isEligibleVocabularyNote(badBeing)).toBe(false);
+    expect(isEligibleVocabularyNote(badGo)).toBe(false);
+    expect(isEligibleVocabularyNote(goodDeckNoun)).toBe(true);
+    expect(isEligibleVocabularyNote(goodManualWord)).toBe(true);
+
+    const notes = [
+      badTutorSentence,
+      badArticle,
+      badDemonstrative,
+      badBeing,
+      badGo,
+      goodDeckNoun,
+      goodManualWord,
+    ];
+
+    // Simulate previously reviewed due cards on the bad notes (to make sure due reviews ALSO skip them!)
+    const cards = notes.flatMap((n) => {
+      const c = createInitialCardsForNote(n.id, past);
+      if (n.id !== goodManualWord.id) {
+        return c.map((card) => ({
+          ...gradeCard(card, 3, 1500, past).updatedCard,
+          due: past.toISOString(),
+        }));
+      }
+      return c;
+    });
+
+    const queue = buildDailyStudyQueue({
+      notes,
+      cards,
+      now,
+      weekNumber: 1,
+      dailyMinutes: 60,
+      newWordsLearnedToday: 0,
+      extraBatchesToday: 0,
+    });
+
+    // Due cards ONLY contain the 3 word cards (no cloze!) for `el coche`
+    expect(queue.dueCards).toHaveLength(3);
+    expect(queue.dueCards.every((c) => c.note.lemma === "coche")).toBe(true);
+    expect(queue.dueCards.every((c) => c.type !== "cloze")).toBe(true);
+
+    // New cards ONLY contain the 3 word cards (no cloze!) for `la maleta`
+    expect(queue.newCards).toHaveLength(3);
+    expect(queue.newCards.every((c) => c.note.lemma === "maleta")).toBe(true);
+    expect(queue.newCards.every((c) => c.type !== "cloze")).toBe(true);
   });
 
   it("uses optimal Day-1 -> Day-2 initial intervals and never accumulates unlearned new words across days", () => {

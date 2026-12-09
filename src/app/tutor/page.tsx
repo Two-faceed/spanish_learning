@@ -859,13 +859,8 @@ export default function TutorPage() {
                   <div className="space-y-2 pt-1">
                     <div className="flex items-center justify-between">
                       <span className="text-[10px] font-bold uppercase tracking-wider text-[#8E93A4]">
-                        Lesson Words (≤ 5 • Auto-queued in FSRS)
+                        Lesson Words (Tap any word to translate or add)
                       </span>
-                      {promotedWordCount > 0 && (
-                        <span className="text-[10px] font-bold text-emerald-400">
-                          +{promotedWordCount} added to queue
-                        </span>
-                      )}
                     </div>
                     <div className="grid grid-cols-1 gap-1.5">
                       {lesson.new_words.slice(0, 5).map((nw, i) => (

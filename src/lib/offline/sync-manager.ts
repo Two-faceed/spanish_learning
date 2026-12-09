@@ -108,16 +108,20 @@ export async function recordCardReviewOfflineFirst(
       createdAt: now.toISOString(),
     });
 
-    // Check if this completed all new cards of a note (or was the first card of a new note)
+    // Check if this completed all new word cards of a note (recognition, listening, recall)
     if (wasNewCard) {
       const noteCards = await offlineDb.cards
         .where("note_id")
         .equals(card.note_id)
         .toArray();
       const remainingUnreviewed = noteCards.filter(
-        (c) => !c.suspended && c.state === 0
+        (c) =>
+          !c.suspended &&
+          c.type !== "cloze" &&
+          c.type !== "speak" &&
+          c.state === 0
       );
-      // Count the word as learned today once all its Day-1 card types are completed
+      // Count the word as learned today once all its Day-1 word card types are completed
       if (remainingUnreviewed.length === 0) {
         wasNewWord = true;
       }
@@ -221,8 +225,8 @@ export async function syncPendingToServer(): Promise<{
 }
 
 /**
- * Per docs/SPEC.md ("Every corrected mistake goes to the error notebook and becomes a card"):
- * Saves a mistake into the `errors` table and creates/promotes a corresponding FSRS card in the queue.
+ * Saves a mistake strictly to the `errors` table (Error Notebook) WITHOUT injecting
+ * sentences or auto-generated notes into the learner's vocabulary flashcard deck.
  */
 export async function recordTutorMistakeToErrorNotebookAndQueue(input: {
   source: ErrorSource;
@@ -237,107 +241,34 @@ export async function recordTutorMistakeToErrorNotebookAndQueue(input: {
       ? crypto.randomUUID()
       : `err-${now.getTime()}-${Math.random().toString(36).slice(2, 7)}`;
 
-  if (!offlineDb) {
-    return {
-      errorRecord: {
-        id,
-        source: input.source,
-        category: input.category,
-        wrong: input.wrong,
-        correct: input.correct,
-        explanation: input.explanation,
-        card_id: null,
-        created_at: now.toISOString(),
-      },
-      targetNote: null,
-    };
-  }
-
-  const [allNotes, allCards] = await Promise.all([
-    offlineDb.notes.toArray(),
-    offlineDb.cards.toArray(),
-  ]);
-
-  const cleanCorrect = input.correct.trim();
-  const res = addOrPromoteWordInDeck(
-    allNotes,
-    allCards,
-    {
-      word: cleanCorrect,
-      lemma: cleanCorrect.toLowerCase(),
-      meaning: `${input.explanation} (Avoid: "${input.wrong}")`,
-      example_es: cleanCorrect,
-      example_tr: input.explanation,
-      pos: input.category,
-      gender: null,
-      source: "tutor",
-    },
-    now
-  );
-
-  await offlineDb.notes.put(res.targetNote);
-  const noteCards = res.cards.filter((c) => c.note_id === res.targetNote.id);
-  if (!res.promotedExisting && noteCards.length > 0) {
-    await offlineDb.cards.bulkPut(noteCards);
-  }
-
-  const primaryCardId =
-    noteCards.find((c) => c.type === "cloze")?.id ??
-    noteCards.find((c) => c.type === "recall")?.id ??
-    noteCards[0]?.id ??
-    null;
-
   const errorRecord: ErrorRecord = {
     id,
     source: input.source,
     category: input.category.trim() || "grammar",
     wrong: input.wrong.trim(),
-    correct: cleanCorrect,
+    correct: input.correct.trim(),
     explanation: input.explanation.trim(),
-    card_id: primaryCardId,
+    card_id: null,
     created_at: now.toISOString(),
   };
 
-  await offlineDb.errors.put(errorRecord);
-  return { errorRecord, targetNote: res.targetNote };
+  if (offlineDb) {
+    await offlineDb.errors.put(errorRecord);
+    scheduleBackgroundProgressPush();
+  }
+
+  return { errorRecord, targetNote: null };
 }
 
 /**
- * Adds or promotes a lesson's new words (up to 5 per lesson) to the front of the FSRS new-card queue.
+ * Disabled auto-promotion of Tutor lesson words into the flashcard queue:
+ * flashcards use ONLY the learner's imported deck + words they manually add themselves.
  */
 export async function promoteLessonNewWordsToQueue(
-  newWords: LessonNewWord[]
+  _newWords: LessonNewWord[]
 ): Promise<number> {
-  if (!offlineDb || newWords.length === 0) return 0;
-
-  let currentNotes = await offlineDb.notes.toArray();
-  let currentCards = await offlineDb.cards.toArray();
-  let count = 0;
-
-  for (const nw of newWords.slice(0, 5)) {
-    if (!nw.word || !nw.meaning) continue;
-    const res = addOrPromoteWordInDeck(currentNotes, currentCards, {
-      word: nw.word,
-      lemma: nw.lemma || nw.word,
-      meaning: nw.meaning,
-      example_es: nw.example_es,
-      example_tr: nw.example_tr,
-      gender: nw.gender ?? null,
-      pos: nw.pos ?? null,
-      source: "tutor",
-    });
-
-    await offlineDb.notes.put(res.targetNote);
-    if (!res.promotedExisting) {
-      const added = res.cards.filter((c) => c.note_id === res.targetNote.id);
-      await offlineDb.cards.bulkPut(added);
-    }
-    currentNotes = res.notes;
-    currentCards = res.cards;
-    count++;
-  }
-
-  return count;
+  void _newWords;
+  return 0;
 }
 
 /**
@@ -374,8 +305,7 @@ export async function markLessonCompletedOfflineFirst(
 }
 
 /**
- * Per docs/SPEC.md ("a low score adds a pronunciation review" + "a mispronounced word becomes a card"):
- * Creates or resurfaces a `speak` FSRS card for the note and logs the mispronunciation to Error Notebook.
+ * Logs low pronunciation attempts strictly to the Error Notebook (never injects extra cards).
  */
 export async function scheduleSpeakCardForLowPronunciation(
   note: NoteRecord,
@@ -383,38 +313,6 @@ export async function scheduleSpeakCardForLowPronunciation(
 ): Promise<CardRecord | null> {
   if (!offlineDb) return null;
   const nowIso = new Date().toISOString();
-
-  const existingSpeak = await offlineDb.cards
-    .where("[note_id+type]")
-    .equals([note.id, "speak"])
-    .first();
-
-  const speakCard: CardRecord = existingSpeak
-    ? {
-        ...existingSpeak,
-        due: nowIso,
-        suspended: false,
-      }
-    : {
-        id:
-          typeof crypto !== "undefined" && "randomUUID" in crypto
-            ? crypto.randomUUID()
-            : `speak-${note.id}-${Date.now()}`,
-        note_id: note.id,
-        type: "speak",
-        due: nowIso,
-        stability: 0,
-        difficulty: 0,
-        elapsed_days: 0,
-        scheduled_days: 0,
-        reps: 0,
-        lapses: 0,
-        state: 0,
-        last_review: null,
-        suspended: false,
-      };
-
-  await offlineDb.cards.put(speakCard);
 
   const errorEntry: ErrorRecord = {
     id:
@@ -426,13 +324,77 @@ export async function scheduleSpeakCardForLowPronunciation(
     wrong: result.recognizedText || `Scored ${result.overall}% on "${note.word}"`,
     correct: result.referenceText || note.word,
     explanation: `Pronunciation ${result.overall}% — ${result.rhythmTip}`,
-    card_id: speakCard.id,
+    card_id: null,
     created_at: nowIso,
   };
   await offlineDb.errors.put(errorEntry);
   scheduleBackgroundProgressPush();
 
-  return speakCard;
+  return null;
+}
+
+const PURGE_UNWANTED_CARDS_KEY = "spanishx_purge_unwanted_cards_v2";
+
+/**
+ * One-time cleanup: deletes all previously auto-injected Tutor/Speak/Writing/Pronunciation
+ * sentence notes & cards from IndexedDB (and Supabase), and un-promotes any deck note
+ * that was artificially pushed to PRIORITY WORD (`freq_rank <= 0`).
+ */
+export async function purgeUnwantedFlashcardsOnce(): Promise<void> {
+  if (!offlineDb || typeof window === "undefined") return;
+  if (window.localStorage.getItem(PURGE_UNWANTED_CARDS_KEY) === "1") return;
+
+  try {
+    const allNotes = await offlineDb.notes.toArray();
+    const unwantedNoteIds: string[] = [];
+    const fixedDeckNotes: NoteRecord[] = [];
+
+    for (const n of allNotes) {
+      const isAllowedSource = n.source === "deck" || n.source === "manual";
+      const tokenCount = (n.word ?? "").trim().split(/\s+/).length;
+      const isSentence = tokenCount >= 4 || /[.?!¿¡]/.test(n.word ?? "");
+
+      if (!isAllowedSource || isSentence) {
+        unwantedNoteIds.push(n.id);
+      } else if (n.source === "deck" && n.freq_rank <= 0) {
+        // Restore deck notes that were artificially promoted by Tutor lessons (e.g. `el ser` = "being")
+        fixedDeckNotes.push({
+          ...n,
+          freq_rank: 4999,
+        });
+      }
+    }
+
+    if (unwantedNoteIds.length > 0) {
+      const unwantedSet = new Set(unwantedNoteIds);
+      const allCards = await offlineDb.cards.toArray();
+      const unwantedCardIds = allCards
+        .filter((c) => unwantedSet.has(c.note_id))
+        .map((c) => c.id);
+
+      await offlineDb.notes.bulkDelete(unwantedNoteIds);
+      if (unwantedCardIds.length > 0) {
+        await offlineDb.cards.bulkDelete(unwantedCardIds);
+      }
+    }
+
+    if (fixedDeckNotes.length > 0) {
+      await offlineDb.notes.bulkPut(fixedDeckNotes);
+    }
+
+    window.localStorage.setItem(PURGE_UNWANTED_CARDS_KEY, "1");
+
+    // Also scrub non-deck/non-manual auto-injected notes from Supabase cloud
+    if (typeof navigator !== "undefined" && navigator.onLine) {
+      void fetch("/api/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cleanupAutoNotes: true }),
+      }).catch(() => {});
+    }
+  } catch {
+    // Ignore cleanup errors
+  }
 }
 
 /**
@@ -485,12 +447,12 @@ export async function mineWordFromReadingOfflineFirst(input: {
   const res = addOrPromoteWordInDeck(allNotes, allCards, {
     word: input.word.trim(),
     lemma: cleanLemma,
-    meaning: input.meaning.trim() || "Mined from reading",
+    meaning: input.meaning.trim() || "Added from reading",
     example_es: input.sentenceEs.trim(),
     example_tr: (input.sentenceTr ?? "").trim(),
     pos: input.pos ?? "word",
     gender: input.gender ?? null,
-    source: "reading",
+    source: "manual",
   });
 
   // Ensure the book/article sentence is attached when promoting an existing note that lacked one

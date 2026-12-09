@@ -10,6 +10,220 @@ export const EXTRA_BATCH_SIZE = 10;
 export const MIN_DAILY_NEW_WORDS = 10;
 
 /**
+ * Pure word-only card types (no sentence fill-in `cloze` or sentence `speak` cards).
+ */
+export const ALLOWED_WORD_CARD_TYPES: CardType[] = [
+  "recognition",
+  "listening",
+  "recall",
+];
+
+const GRAMMAR_SKIP_POS = new Set(["art", "pron", "prep", "conj"]);
+
+const GRAMMAR_SKIP_WORDS = new Set([
+  // Articles & determiners
+  "el,la",
+  "el/la",
+  "el",
+  "la",
+  "los",
+  "las",
+  "un",
+  "una",
+  "unos",
+  "unas",
+  "lo",
+  "al",
+  "del",
+  "cada",
+  "tal",
+  "tales",
+  "así",
+  "cualquier",
+  "cualquiera",
+  // Demonstratives ("this / that / these / those")
+  "este",
+  "esta",
+  "estos",
+  "estas",
+  "esto",
+  "éste",
+  "ésta",
+  "éstos",
+  "éstas",
+  "ese",
+  "esa",
+  "esos",
+  "esas",
+  "eso",
+  "ése",
+  "ésa",
+  "ésos",
+  "ésas",
+  "aquel",
+  "aquella",
+  "aquellos",
+  "aquellas",
+  "aquello",
+  "aquél",
+  "aquélla",
+  // Possessives
+  "mi",
+  "mis",
+  "tu",
+  "tus",
+  "su",
+  "sus",
+  "nuestro",
+  "nuestra",
+  "nuestros",
+  "nuestras",
+  "vuestro",
+  "vuestra",
+  "vuestros",
+  "vuestras",
+  "mío",
+  "mía",
+  "tuyo",
+  "tuya",
+  "suyo",
+  "suya",
+  "cuyo",
+  "cuya",
+  // Pronouns & particles
+  "yo",
+  "tú",
+  "vos",
+  "él",
+  "ella",
+  "ello",
+  "usted",
+  "ustedes",
+  "nosotros",
+  "nosotras",
+  "vosotros",
+  "vosotras",
+  "ellos",
+  "ellas",
+  "me",
+  "te",
+  "se",
+  "le",
+  "les",
+  "nos",
+  "os",
+  "mí",
+  "ti",
+  "conmigo",
+  "contigo",
+  "qué",
+  "quién",
+  "quien",
+  "cuál",
+  "cual",
+  "eh",
+  "ah",
+  "oh",
+  "ay",
+  "uy",
+  // Pure grammar / copula / auxiliary / "go" verbs & conjugated forms (taught in Grammar Tutor)
+  "ser",
+  "el ser",
+  "soy",
+  "eres",
+  "es",
+  "somos",
+  "sois",
+  "son",
+  "era",
+  "fui",
+  "fue",
+  "estar",
+  "estoy",
+  "estás",
+  "está",
+  "estamos",
+  "estáis",
+  "están",
+  "haber",
+  "he",
+  "has",
+  "ha",
+  "hay",
+  "hemos",
+  "habéis",
+  "han",
+  "había",
+  "hubo",
+  "ir",
+  "irse",
+  "voy",
+  "vas",
+  "va",
+  "vamos",
+  "vais",
+  "van",
+  "iba",
+]);
+
+const GRAMMAR_MEANING_PATTERN =
+  /\[(?:esta|esa|ésta|ésa|ellos|ellas)\s*\(|(?:\b|\()(?:subj|dir obj|indir obj|obj prep|reflexive|\+Ved|\+neut)/i;
+
+/**
+ * Returns true ONLY for real vocabulary words from the user's imported deck
+ * or words explicitly added by the user (`source === "manual"`).
+ * Excludes:
+ * - Auto-injected Tutor/Speak/Writing/Reading notes & full sentences
+ * - Pure grammar function words (`el,la`, `this/that`, pronouns, prepositions, conjunctions, `ser/estar/haber/ir`)
+ */
+export function isEligibleVocabularyNote(note: NoteRecord): boolean {
+  // 1. Only use the user's deck + words they manually added themselves
+  if (note.source !== "deck" && note.source !== "manual") {
+    return false;
+  }
+
+  const rawWord = (note.word ?? "").trim();
+  if (!rawWord) return false;
+
+  // 2. Never allow full sentences as vocabulary flashcards
+  const tokenCount = rawWord.split(/\s+/).length;
+  if (tokenCount >= 4 || /[.?!¿¡]/.test(rawWord)) {
+    return false;
+  }
+
+  // Respect explicit single-word manual additions by the learner
+  if (note.source === "manual") {
+    return true;
+  }
+
+  // 3. Skip grammar particles & function words in the imported deck
+  const pos = (note.pos ?? "").trim().toLowerCase();
+  if (GRAMMAR_SKIP_POS.has(pos)) {
+    return false;
+  }
+
+  const lowerWord = rawWord.toLowerCase();
+  const strippedArticleWord = lowerWord
+    .replace(/^(el\/la|la\/el|el|la|los|las)\s+/i, "")
+    .trim();
+  const lowerLemma = (note.lemma ?? "").trim().toLowerCase();
+
+  if (
+    GRAMMAR_SKIP_WORDS.has(lowerWord) ||
+    GRAMMAR_SKIP_WORDS.has(strippedArticleWord) ||
+    GRAMMAR_SKIP_WORDS.has(lowerLemma)
+  ) {
+    return false;
+  }
+
+  if (GRAMMAR_MEANING_PATTERN.test(note.meaning ?? "")) {
+    return false;
+  }
+
+  return true;
+}
+
+/**
  * Calculates the current study week (1..12+) from the learner's start_date.
  */
 export function getStudyWeekNumber(
@@ -193,14 +407,19 @@ export function buildDailyStudyQueue(params: {
 } {
   const now = params.now ?? new Date();
   const nowMs = now.getTime();
-  const noteById = new Map<string, NoteRecord>(
-    params.notes.map((n) => [n.id, n])
-  );
+  const noteById = new Map<string, NoteRecord>();
+  for (const n of params.notes) {
+    if (isEligibleVocabularyNote(n)) {
+      noteById.set(n.id, n);
+    }
+  }
 
-  // 1. Due review/learning cards (state != 0 and due <= now)
+  const allowedTypeSet = new Set<CardType>(ALLOWED_WORD_CARD_TYPES);
+
+  // 1. Due review/learning cards (state != 0 and due <= now, pure word cards only)
   const rawDueCards: CardWithNote[] = [];
   for (const c of params.cards) {
-    if (c.suspended) continue;
+    if (c.suspended || !allowedTypeSet.has(c.type)) continue;
     if (c.state !== 0 && new Date(c.due).getTime() <= nowMs) {
       const note = noteById.get(c.note_id);
       if (note) {
@@ -232,13 +451,15 @@ export function buildDailyStudyQueue(params: {
   // so unlearned words from previous days NEVER accumulate (e.g. always <= 20/day, never 40/day).
   const cardsByNoteId = new Map<string, CardRecord[]>();
   for (const c of params.cards) {
-    if (c.suspended) continue;
+    if (c.suspended || !allowedTypeSet.has(c.type)) continue;
+    if (!noteById.has(c.note_id)) continue;
     const list = cardsByNoteId.get(c.note_id) ?? [];
     list.push(c);
     cardsByNoteId.set(c.note_id, list);
   }
 
-  const sortedNotes = [...params.notes].sort(
+  const eligibleNotes = Array.from(noteById.values());
+  const sortedNotes = eligibleNotes.sort(
     (a, b) => a.part - b.part || a.freq_rank - b.freq_rank
   );
 
@@ -290,14 +511,8 @@ export function buildDailyStudyQueue(params: {
     .filter((item) => item.isCompletelyUnseen)
     .map((item) => item.note.id);
 
-  // 4. Interleave across waves (Wave 1: recognition, Wave 2: listening, Wave 3: cloze, Wave 4: recall)
-  const waveOrder: CardType[] = [
-    "recognition",
-    "listening",
-    "cloze",
-    "recall",
-    "speak",
-  ];
+  // 4. Interleave across word-only waves (Wave 1: recognition, Wave 2: listening, Wave 3: recall)
+  const waveOrder: CardType[] = ALLOWED_WORD_CARD_TYPES;
   const rawNewCards: CardWithNote[] = [];
 
   waveOrder.forEach((cardType, waveIdx) => {
